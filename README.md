@@ -122,6 +122,8 @@ cd producer
 ```
 
 The producer calls `initTransactions()` at startup, so **Kafka must already be running**. Otherwise startup fails.
+The repository does not include a downstream API implementation. Before sending messages, set `DOWNSTREAM_URL` to a
+reachable endpoint; Docker Compose defaults to the host's port 8080.
 
 ### 4. Send a message
 
@@ -142,7 +144,8 @@ A valid payload returns `200 OK` with the message echoed back. An invalid one re
 
 To see which consumer instance handled the message, use
 `docker compose logs -f consumerApp-A1 consumerApp-A2 consumerApp-A3`. Send the same `reservationId` twice to see the
-deduplication warning. About 20% of downstream calls fail on purpose, so some messages end up in `dlq-topic`.
+deduplication warning. The consumers POST each reservation to the configured downstream API. Set `DOWNSTREAM_URL` to
+an API reachable from the containers; requests that fail after retry are sent to `dlq-topic`.
 
 ### 5. Inspect the cluster
 
@@ -192,15 +195,16 @@ Request body (validated against `schema.json`):
 Both services use `src/main/resources/application.yml`. Any property can be overridden with a Spring Boot environment
 variable, which is how `docker-compose.yml` sets each consumer instance:
 
-| Variable                                  | Default                                                                | Purpose                                                  |
-|-------------------------------------------|------------------------------------------------------------------------|----------------------------------------------------------|
-| `SPRING_KAFKA_CONSUMER_BOOTSTRAP_SERVERS` | `localhost:9092`                                                       | Brokers the consumer reads from                          |
-| `SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS` | `localhost:9092` (consumer) / `localhost:19092,29092,39092` (producer) | Brokers for publishing (the DLQ, in the consumer's case) |
-| `SPRING_KAFKA_CONSUMER_GROUP_ID`          | `group-A`                                                              | Consumer group                                           |
-| `SPRING_KAFKA_CONSUMER_CLIENT_ID`         | `A1`                                                                   | Client ID for each instance                              |
-| `SPRING_KAFKA_LISTENER_CONCURRENCY`       | `3`                                                                    | Listener threads per instance                            |
-| `SPRING_KAFKA_TOPIC_NAME`                 | `test-topic`                                                           | Topic the consumer listens to                            |
-| `SPRING_DATA_REDIS_HOST` / `_PORT`        | `localhost` / `6379`                                                   | Deduplication store                                      |
+| Variable                                  | Default                                                                              | Purpose                                                  |
+|-------------------------------------------|--------------------------------------------------------------------------------------|----------------------------------------------------------|
+| `SPRING_KAFKA_CONSUMER_BOOTSTRAP_SERVERS` | `localhost:9092`                                                                     | Brokers the consumer reads from                          |
+| `SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS` | `localhost:9092` (consumer) / `localhost:19092,29092,39092` (producer)               | Brokers for publishing (the DLQ, in the consumer's case) |
+| `SPRING_KAFKA_CONSUMER_GROUP_ID`          | `group-A`                                                                            | Consumer group                                           |
+| `SPRING_KAFKA_CONSUMER_CLIENT_ID`         | `A1`                                                                                 | Client ID for each instance                              |
+| `SPRING_KAFKA_LISTENER_CONCURRENCY`       | `3`                                                                                  | Listener threads per instance                            |
+| `SPRING_KAFKA_TOPIC_NAME`                 | `test-topic`                                                                         | Topic the consumer listens to                            |
+| `SPRING_DATA_REDIS_HOST` / `_PORT`        | `localhost` / `6379`                                                                 | Deduplication store                                      |
+| `DOWNSTREAM_URL`                          | `http://localhost:8080/downstream/api/v1/message` locally; host port 8080 in Compose | Downstream API endpoint                                  |
 
 **Sizing rule:** instances × concurrency should be ≤ the partition count. With 3 × 3 = 9 threads on 9 partitions, each
 thread owns exactly one partition. Extra threads sit idle.
@@ -241,8 +245,6 @@ at a time; it is not meant to run as a single script.
 
 ## Known limitations
 
-- **The downstream call is simulated:** `MessageConsumer` fails 20% of calls at random instead of calling
-  `DownstreamService`, which targets the hard-coded URL `http://localhost:8080/downstream/api/v1/message`.
 - **`processAndJoin` is a placeholder** for the planned join between the reservation and payment streams.
 - **Two consumers in each container:** `ConsumerApplication` also starts the blocking `StandardMessageConsumer` loop at
   startup, in the same consumer group as the `@KafkaListener`. Remove that `CommandLineRunner` bean if you only want the

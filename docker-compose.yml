@@ -193,6 +193,7 @@ services:
       SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
       SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
       SPRING_DATA_REDIS_PORT: 6379
+      DOWNSTREAM_URL: ${DOWNSTREAM_URL:-http://host.docker.internal:8080/downstream/api/v1/message}
 
   consumerApp-A2:
     image: kafka-consumer:latest
@@ -212,6 +213,7 @@ services:
       SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
       SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
       SPRING_DATA_REDIS_PORT: 6379
+      DOWNSTREAM_URL: ${DOWNSTREAM_URL:-http://host.docker.internal:8080/downstream/api/v1/message}
 
   consumerApp-A3:
     image: kafka-consumer:latest
@@ -231,6 +233,7 @@ services:
       SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
       SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
       SPRING_DATA_REDIS_PORT: 6379
+      DOWNSTREAM_URL: ${DOWNSTREAM_URL:-http://host.docker.internal:8080/downstream/api/v1/message}
 
 # Since all consumer groups will receive the same copy of all messages from Kafka, a new consumer group
 # must have different purpose, its own domain, business logic, application & data store.
