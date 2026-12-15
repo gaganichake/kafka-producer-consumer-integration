@@ -46,7 +46,7 @@ dead-letter queue (DLQ).
 - **Dead-letter queue:** messages that fail are published to `dlq-topic` in a transaction (one transactional ID prefix
   per container).
 - **Plain-client example:** `StandardMessageConsumer` shows a hand-written `KafkaConsumer` poll loop with in-memory
-  deduplication.
+  deduplication; it is available for manual use and is not started with the Spring listener.
 
 ### Infrastructure (`docker-compose.yml`)
 
@@ -246,8 +246,5 @@ at a time; it is not meant to run as a single script.
 ## Known limitations
 
 - **`processAndJoin` is a placeholder** for the planned join between the reservation and payment streams.
-- **Two consumers in each container:** `ConsumerApplication` also starts the blocking `StandardMessageConsumer` loop at
-  startup, in the same consumer group as the `@KafkaListener`. Remove that `CommandLineRunner` bean if you only want the
-  listener.
 - **Port conflict when running both services locally:** the consumer sets no `server.port`, so it also defaults to 8080.
   Run it with `--server.port=8081`, or run it only in Docker.
