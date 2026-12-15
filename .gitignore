@@ -159,7 +159,7 @@ HELP.md
 ######################
 # Gradle Wrapper
 ######################
-!gradle/wrapper/gradle-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar
 
 
 # BlueJ files

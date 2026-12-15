@@ -1,6 +1,6 @@
-#  --build will force rebuild images
+#  run images already exist
 docker-compose up
-# force build the code
+# --build will force rebuild images
 docker-compose up --build
 docker-compose ps
 
