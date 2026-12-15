@@ -124,6 +124,7 @@ cd producer
 The producer calls `initTransactions()` at startup, so **Kafka must already be running**. Otherwise startup fails.
 The repository does not include a downstream API implementation. Before sending messages, set `DOWNSTREAM_URL` to a
 reachable endpoint; Docker Compose defaults to the host's port 8080.
+The producer listens on port `8080`; the consumer listens on `8081` by default, configurable with `SERVER_PORT`.
 
 ### 4. Send a message
 
@@ -246,5 +247,3 @@ at a time; it is not meant to run as a single script.
 ## Known limitations
 
 - **`processAndJoin` is a placeholder** for the planned join between the reservation and payment streams.
-- **Port conflict when running both services locally:** the consumer sets no `server.port`, so it also defaults to 8080.
-  Run it with `--server.port=8081`, or run it only in Docker.
