@@ -26,7 +26,7 @@ dead-letter queue (DLQ).
 - **Ordered, keyed publishing:** each message uses its `eventId` as the record key, so all reservations for one event go
   to the same partition, in order.
 - **Exactly-once production:** the producer uses idempotence, `acks=all`, `max.in.flight.requests.per.connection=1` and
-  Kafka transactions (`KafkaTemplate.executeInTransaction`).
+  Kafka transactions (`KafkaTemplate.executeInTransaction`) with a unique transactional ID prefix per instance.
 - **Avro model:** `schema.avsc` is compiled into `demo.kafka.models.Reservation` at build time. `POST /api/v1/messages`
   accepts Avro JSON or binary single-record payloads with `application/avro`, converts them to JSON, validates them, and
   publishes them.
@@ -241,8 +241,6 @@ at a time; it is not meant to run as a single script.
 
 ## Known limitations
 
-- **Producer transactional ID is fixed** (`fixed-transaction_-id`), so only one producer instance can run at a time. A
-  second instance would fence the first.
 - **The downstream call is simulated:** `MessageConsumer` fails 20% of calls at random instead of calling
   `DownstreamService`, which targets the hard-coded URL `http://localhost:8080/downstream/api/v1/message`.
 - **`processAndJoin` is a placeholder** for the planned join between the reservation and payment streams.
