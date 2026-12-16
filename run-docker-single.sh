@@ -21,12 +21,11 @@ docker run -d \
 
 curl localhost:9092/brokers
 
-# These scripts  does not required Java code to test.
+# These scripts does not required Java code to test.
 
 # Test producing messages and consuming those messages using provided scripts.
 docker exec --workdir /opt/kafka/bin -it broker sh
-./kafka-topics.sh --bootstrap-server localhost:9092 --create --topic test-topic
-# ./kafka-topic.sh --bootstrap-server localhost:9092 --create --topic test-topic --replication-factor 1 --partitions 1
+./kafka-topics.sh --bootstrap-server localhost:9092 --create --topic test-topic --partitions 3 --replication-factor 1
 
 # Open in separate terminal. Testing producer.
 docker exec --workdir /opt/kafka/bin -it broker sh
