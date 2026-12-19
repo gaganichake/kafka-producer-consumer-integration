@@ -144,6 +144,20 @@ Brokers are published on the host at `localhost:19092`, `localhost:29092` and `l
 `localhost:6379`, and the archival service's H2 console is on `localhost:8084`. The archival service waits for the
 brokers' healthchecks, like the producers.
 
+#### Alternative: run prebuilt images from a registry (POC)
+
+`docker-compose.registry.yml` replaces the three services' `build:` with images pulled from a registry, so you don't
+need the sibling repos to run the stack. `publish-images.sh` builds the images from the sibling repos and pushes them to
+a local registry on `localhost:5001` (port 5000 is taken by macOS AirPlay):
+
+```bash
+./publish-images.sh                                                  # build + push to localhost:5001
+docker compose -f docker-compose.yml -f docker-compose.registry.yml up
+```
+
+Set `REGISTRY` and `TAG` to use another registry or version, for example
+`REGISTRY=ghcr.io/<owner> TAG=1.0.0`. Each image is also pushed with its repo's short commit hash as a tag.
+
 ### 2. Create the topics
 
 `test-topic` gets 9 partitions from the broker default. Create it, and the DLQ topic, before you send traffic:

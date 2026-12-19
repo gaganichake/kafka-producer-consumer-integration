@@ -1,0 +1,31 @@
+# Runs the same stack as docker-compose.yml, but pulls the producer, consumer and archival-service images from a
+# container registry instead of building them from the sibling ../<service> repos. Only this repo needs to be cloned.
+#
+# Use it on top of docker-compose.yml, which still defines Kafka, Redis, ports and environment:
+#   docker compose -f docker-compose.yml -f docker-compose.registry.yml up
+#
+# REGISTRY defaults to the local POC registry started by publish-images.sh. For GitHub Container Registry, for example:
+#   REGISTRY=ghcr.io/<owner> TAG=1.2.0 docker compose -f docker-compose.yml -f docker-compose.registry.yml up
+
+x-producer-image: &producer-image
+  image: ${REGISTRY:-localhost:5001}/kafka-producer:${TAG:-latest}
+  build: !reset null
+  pull_policy: always
+
+x-consumer-image: &consumer-image
+  image: ${REGISTRY:-localhost:5001}/kafka-consumer:${TAG:-latest}
+  build: !reset null
+  pull_policy: always
+
+x-archival-image: &archival-image
+  image: ${REGISTRY:-localhost:5001}/archival-service:${TAG:-latest}
+  build: !reset null
+  pull_policy: always
+
+services:
+  producer-1: *producer-image
+  producer-2: *producer-image
+  consumer-A1: *consumer-image
+  consumer-A2: *consumer-image
+  consumer-A3: *consumer-image
+  consumer-B1: *archival-image
