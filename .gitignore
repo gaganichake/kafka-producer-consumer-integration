@@ -171,3 +171,6 @@ HELP.md
 
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
+
+# H2 archive files of the archival-service when run locally
+archival-service/data/

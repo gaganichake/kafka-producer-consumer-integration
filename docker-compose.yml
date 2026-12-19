@@ -278,63 +278,33 @@ services:
 
 # Since all consumer groups will receive the same copy of all messages from Kafka, a new consumer group
 # must have different purpose, its own domain, business logic, application & data store.
-#  consumer-B1:
-#    image: payment-consumer:latest
-#    container_name: consumer-B1
-#    build:
-#      context: ./consumer
-#      dockerfile: Dockerfile
-#    depends_on:
-#      - broker-1
-#      - broker-2
-#      - broker-3
-#    environment:
-#      SPRING_KAFKA_CONSUMER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
-#      SPRING_KAFKA_CONSUMER_GROUP_ID: group-B
-#      SPRING_KAFKA_CONSUMER_CLIENT_ID: B1
-#      SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
-#      SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
-#      SPRING_DATA_REDIS_PORT: 6379
-
-#  consumer-B2:
-#    image: payment-consumer:latest
-#    container_name: consumer-B2
-#    build:
-#      context: ./consumer
-#      dockerfile: Dockerfile
-#    depends_on:
-#      - broker-1
-#      - broker-2
-#      - broker-3
-#    environment:
-#      SPRING_KAFKA_CONSUMER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
-#      SPRING_KAFKA_CONSUMER_GROUP_ID: group-B
-#      SPRING_KAFKA_CONSUMER_CLIENT_ID: B2
-#      SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
-#      SPRING_KAFKA_LISTENER_CONCURRENCY: 6 # Override default concurrency
-#      SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
-#      SPRING_DATA_REDIS_PORT: 6379
-
-# Since all consumer groups will receive the same copy of all messages from Kafka, a new consumer group
-# must have different purpose, its own domain, business logic, application & data store.
-#  consumer-C1:
-#    image: dql-consumer:latest
-#    container_name: consumer-C1
-#    build:
-#      context: ./consumer
-#      dockerfile: Dockerfile
-#    depends_on:
-#      - broker-1
-#      - broker-2
-#      - broker-3
-#    environment:
-#      SPRING_KAFKA_CONSUMER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
-#      SPRING_KAFKA_CONSUMER_GROUP_ID: group-C
-#      SPRING_KAFKA_CONSUMER_CLIENT_ID: C1
-#      SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
-#      SPRING_KAFKA_LISTENER_CONCURRENCY: 9 # Override default concurrency
-#      SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
-#      SPRING_DATA_REDIS_PORT: 6379
+  # Archives a copy of every reservation message to an H2 database (see archival-service/).
+  consumer-B1:
+    image: archival-service:latest
+    container_name: consumer-B1
+    build:
+      context: ./archival-service
+      dockerfile: Dockerfile
+    depends_on:
+      broker-1:
+        condition: service_healthy
+      broker-2:
+        condition: service_healthy
+      broker-3:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8084:8084" # H2 console: http://localhost:8084/h2-console (JDBC URL jdbc:h2:file:/data/archive, user sa)
+    environment:
+      SPRING_KAFKA_CONSUMER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
+      SPRING_KAFKA_CONSUMER_GROUP_ID: group-B
+      SPRING_KAFKA_CONSUMER_CLIENT_ID: B1
+      SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
+      SPRING_KAFKA_LISTENER_CONCURRENCY: 9 # One instance, so one thread for each of the 9 partitions (3 in application.yml)
+      ARCHIVE_DB_URL: jdbc:h2:file:/data/archive
+      H2_CONSOLE_ALLOW_OTHERS: "true" # The console request arrives through the Docker network, not from localhost
+    volumes:
+      - archive_data:/data # The H2 archive survives container recreation
+    restart: on-failure
 
   # The Redis container
   redis-service:
@@ -355,4 +325,6 @@ volumes:
   broker3-data:
     driver: local
   redis_data:
+    driver: local
+  archive_data:
     driver: local
