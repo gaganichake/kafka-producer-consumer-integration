@@ -1,4 +1,4 @@
-cd git/kafka-java-demo || exit
+cd "$(dirname "$0")" || exit
 
 # Run a single broker with three partitions
 docker run -d \

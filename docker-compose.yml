@@ -164,7 +164,7 @@ services:
     image: kafka-producer:latest
     container_name: producer-1
     build:
-      context: ./producer
+      context: ../producer
       dockerfile: Dockerfile
     ports:
       - '8082:8080'
@@ -183,7 +183,7 @@ services:
     image: kafka-producer:latest
     container_name: producer-2
     build:
-      context: ./producer
+      context: ../producer
       dockerfile: Dockerfile
     ports:
       - '8083:8080'
@@ -220,7 +220,7 @@ services:
     image: kafka-consumer:latest
     container_name: consumer-A1
     build:
-      context: ./consumer
+      context: ../consumer
       dockerfile: Dockerfile
     depends_on:
       - broker-1
@@ -240,7 +240,7 @@ services:
     image: kafka-consumer:latest
     container_name: consumer-A2
     build:
-      context: ./consumer
+      context: ../consumer
       dockerfile: Dockerfile
     depends_on:
       - broker-1
@@ -260,7 +260,7 @@ services:
     image: kafka-consumer:latest
     container_name: consumer-A3
     build:
-      context: ./consumer
+      context: ../consumer
       dockerfile: Dockerfile
     depends_on:
       - broker-1
@@ -278,12 +278,12 @@ services:
 
 # Since all consumer groups will receive the same copy of all messages from Kafka, a new consumer group
 # must have different purpose, its own domain, business logic, application & data store.
-  # Archives a copy of every reservation message to an H2 database (see archival-service/).
+  # Archives a copy of every reservation message to an H2 database (see the sibling archival-service repo).
   consumer-B1:
     image: archival-service:latest
     container_name: consumer-B1
     build:
-      context: ./archival-service
+      context: ../archival-service
       dockerfile: Dockerfile
     depends_on:
       broker-1:

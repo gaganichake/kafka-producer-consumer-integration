@@ -1,4 +1,4 @@
-# Kafka Java Demo
+# Kafka Producer Consumer Integration
 
 Three Spring Boot microservices that show how to build a reliable event pipeline on Apache Kafka. The **producer**
 exposes a REST API that validates *event reservation* messages and publishes them to Kafka. The **consumer** reads them
@@ -28,7 +28,7 @@ independently: one can be down or slow without affecting the other.
 
 ## Features
 
-### Producer (`producer/`)
+### Producer (`../producer`)
 
 - **REST ingestion:** `POST /api/v1/messages` takes a JSON reservation.
 - **Schema validation:** each payload is checked against `src/main/resources/reservation.json` (JSON Schema). Invalid
@@ -42,7 +42,7 @@ independently: one can be down or slow without affecting the other.
   accepts Avro JSON or binary single-record payloads with `application/avro`, converts them to JSON, validates them, and
   publishes them.
 
-### Consumer (`consumer/`)
+### Consumer (`../consumer`)
 
 - **Scalable consumer group:** Docker Compose runs three instances in `group-A`, each with 3 listener threads. Together
   they cover all 9 partitions.
@@ -61,7 +61,7 @@ independently: one can be down or slow without affecting the other.
 - **Plain-client example:** `StandardMessageConsumer` shows a hand-written `KafkaConsumer` poll loop with in-memory
   deduplication; it is available for manual use and is not started with the Spring listener.
 
-### Archival service (`archival-service/`)
+### Archival service (`../archival-service`)
 
 A proof of concept that archives a copy of every reservation message to an H2 database.
 
@@ -80,7 +80,7 @@ A proof of concept that archives a copy of every reservation message to an H2 da
   - A value that is not JSON at all goes there too, instead of blocking its partition (`ErrorHandlingDeserializer`).
   - Other errors, such as database failures, are retried twice, 1 s apart, first.
 - **Persistent archive:** H2 stores the data in a file (`/data/archive` in the `archive_data` volume under Compose,
-  `archival-service/data/` when run locally), so it survives restarts. See [View archived data](#view-archived-data).
+  `data/` in the archival-service repo when run locally), so it survives restarts. See [View archived data](#view-archived-data).
 
 ### Infrastructure (`docker-compose.yml`)
 
@@ -97,32 +97,32 @@ REST Assured, Spring Kafka Test (embedded Kafka)
 
 ## Project layout
 
+The system is split across four Git repositories. This one, `kafka-producer-consumer-integration`, holds only what runs
+them together. Clone all four side by side; `docker-compose.yml` builds each service from its sibling folder
+(`../producer`, `../consumer`, `../archival-service`).
+
 ```
-kafka-java-demo/
-├── docker-compose.yml        # Kafka cluster + Redis + producers, consumers and the archival service
-├── run-docker-compose.sh     # Command cheat-sheet for the cluster setup
-├── run-docker-single.sh      # Command cheat-sheet for a single broker + console tools
-├── producer/
-│   ├── src/main/java/demo/kafka/producer/
-│   │   ├── controller/MessageController.java   # REST endpoint
-│   │   ├── service/MessageProducer.java        # Transactional publishing
-│   │   └── config/KafkaProducerConfig.java
-│   └── src/main/resources/   # application.yml, reservation.json, reservation.avsc
-├── consumer/
-│   ├── src/main/java/demo/kafka/consumer/
-│   │   ├── service/MessageConsumer.java        # @KafkaListener with dedup, retry, CB, DLQ
-│   │   ├── service/StandardMessageConsumer.java# Plain KafkaConsumer poll loop
-│   │   ├── service/ReservationService.java     # HTTP client for the reservation service
-│   │   └── config/                             # Kafka + Resilience4j config
-│   └── src/main/resources/   # application.yml, reservation.json, reservation.avsc
-└── archival-service/
-    ├── src/main/java/demo/kafka/archival/
-    │   ├── service/MessageConsumer.java        # @KafkaListener that validates and archives
-    │   ├── entity/ReservationEntity.java       # The reservations table
-    │   ├── repository/ReservationRepository.java
-    │   └── config/KafkaConsumerConfig.java     # Listener, error handler, dead-letter publishing
-    └── src/main/resources/   # application.yml, reservation.json
+<workspace>/
+├── kafka-producer-consumer-integration/   # this repo
+│   ├── docker-compose.yml                 # Kafka cluster + Redis + producers, consumers and the archival service (built from source)
+│   ├── docker-compose.registry.yml        # Same stack, pulling prebuilt images from a registry
+│   ├── run-docker-compose.sh              # Command cheat-sheet for the cluster setup
+│   └── run-docker-single.sh               # Command cheat-sheet for a single broker + console tools
+├── producer/                              # REST API that validates and publishes reservations
+├── consumer/                              # group-A: dedup, retry, circuit breaker, DLQ
+└── archival-service/                      # group-B: archives every reservation to H2
 ```
+
+```bash
+mkdir kafka-workspace && cd kafka-workspace
+git clone https://github.com/gaganichake/kafka-producer-consumer-integration.git
+git clone https://github.com/gaganichake/producer.git
+git clone https://github.com/gaganichake/consumer.git
+git clone https://github.com/gaganichake/archival-service.git
+cd kafka-producer-consumer-integration
+```
+
+See each service's own README for its code layout, configuration and tests.
 
 ## Prerequisites
 
@@ -173,7 +173,7 @@ sending messages; the Compose default uses host port `8080`.
 ```bash
 curl -i -X POST http://localhost:8082/api/v1/messages \
   -H 'Content-Type: application/json' \
-  -d @producer/src/test/resources/reservation_payload.json
+  -d @../producer/src/test/resources/reservation_payload.json
 ```
 
 The second producer is available at `http://localhost:8083/api/v1/messages`.
@@ -359,16 +359,16 @@ partitions, each thread owns exactly one partition. Extra threads sit idle. The 
 
 ```bash
 # Build a service (producer and consumer generate the Avro classes first)
-cd producer && ./gradlew build
-cd consumer && ./gradlew build
-cd archival-service && ./gradlew build
+(cd ../producer && ./gradlew build)
+(cd ../consumer && ./gradlew build)
+(cd ../archival-service && ./gradlew build)
 
 # Build Docker images on their own
-cd producer && ./build-docker-image.sh           # kafka-producer:latest (linux/amd64)
-cd consumer && ./build-docker-image.sh           # kafka-consumer:latest
-cd archival-service && ./build-docker-image.sh   # archival-service:latest
+(cd ../producer && ./build-docker-image.sh)           # kafka-producer:latest (linux/amd64)
+(cd ../consumer && ./build-docker-image.sh)           # kafka-consumer:latest
+(cd ../archival-service && ./build-docker-image.sh)   # archival-service:latest
 
-# Run the tests
+# Run the tests (from inside a service repo)
 ./gradlew test
 ```
 
