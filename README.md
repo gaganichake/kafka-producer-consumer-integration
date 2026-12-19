@@ -302,7 +302,7 @@ it. To rebuild the whole archive from the topic, stop the service, delete the `a
 
 ```bash
 docker compose rm -sf consumer-B1
-docker volume rm kafka-java-demo_archive_data
+docker volume rm kafka-producer-consumer-integration_archive_data
 docker exec broker-1 /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
   --group group-B --topic test-topic --reset-offsets --to-earliest --execute
 docker compose up -d consumer-B1
