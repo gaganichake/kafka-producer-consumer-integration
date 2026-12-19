@@ -8,9 +8,9 @@ dead-letter queue (DLQ).
 ```
               HTTP POST                    test-topic (9 partitions, key = eventId)
  client ───────────────▶  producer  ─────────────────────────────────────────────▶  consumer group "group-A"
-                         (port 8080)        3-broker KRaft Kafka cluster             ├─ consumerApp-A1 ┐
-                                                                                     ├─ consumerApp-A2 ├─▶ Redis (dedup)
-                                                                                     └─ consumerApp-A3 ┘
+                         (port 8080)        3-broker KRaft Kafka cluster             ├─ consumer-A1    ┐
+                                                                                     ├─ consumer-A2    ├─▶ Redis (dedup)
+                                                                                     └─ consumer-A3    ┘
                                                                                               │ on failure
                                                                                               ▼
                                                                                           dlq-topic
@@ -37,7 +37,9 @@ dead-letter queue (DLQ).
   they cover all 9 partitions.
 - **Exactly-once consumption:** auto-commit is off, `isolation.level=read_committed` and acknowledgment is manual. An
   offset is committed only after the message is processed or sent to the DLQ.
-- **Redis deduplication:** `reservationId` is stored with `SETNX` and a 24-hour TTL, so replayed duplicates are dropped.
+- **Redis deduplication:** each `reservationId` is stored as a key with the value `duplicate reservation id`, using
+  `SETNX` and a 24-hour TTL. A repeated `reservationId` is dropped and its offset committed. See
+  [View Redis data](#view-redis-data).
 - **Validation:** messages are checked against the same JSON Schema, and `eventId` and `reservationId` must be positive.
 - **Resilience4j:**
     - *Retry:* 3 attempts, 1 s apart, on `IOException` or `TimeoutException`. `InvalidDataException` is not retried.
@@ -77,7 +79,7 @@ kafka-java-demo/
     ├── src/main/java/demo/kafka/consumer/
     │   ├── service/MessageConsumer.java        # @KafkaListener with dedup, retry, CB, DLQ
     │   ├── service/StandardMessageConsumer.java# Plain KafkaConsumer poll loop
-    │   ├── service/DownstreamService.java      # HTTP client for a downstream API
+    │   ├── service/ReservationService.java      # HTTP client for a downstream API
     │   └── config/                             # Kafka + Resilience4j config
     └── src/main/resources/   # application.yml, schema.json, schema.avsc
 ```
@@ -111,28 +113,29 @@ docker exec --workdir /opt/kafka/bin -it broker-1 sh
 ./kafka-topics.sh --bootstrap-server localhost:9092 --create --topic dlq-topic
 ```
 
-### 3. Run the producer
+### 3. Access the producer
 
-The producer is not part of Docker Compose. Run it on the host, where it connects to the brokers through their host
-ports:
+Two producer containers run as part of Docker Compose, available on host ports `8082` and `8083`. Both connect to the
+brokers over the internal Docker network. Compose starts the producers only after all three
+brokers pass their healthchecks, because the producers initialize Kafka transactions at startup. Brokers and producers
+restart automatically on failure.
 
 ```bash
-cd producer
-./gradlew bootRun
+docker compose logs -f producer-1 producer-2
 ```
 
-The producer calls `initTransactions()` at startup, so **Kafka must already be running**. Otherwise startup fails.
-The repository does not include a downstream API implementation. Before sending messages, set `DOWNSTREAM_URL` to a
-reachable endpoint; Docker Compose defaults to the host's port 8080.
-The producer listens on port `8080`; the consumer listens on `8081` by default, configurable with `SERVER_PORT`.
+The repository does not include a downstream API implementation. Set `RESERVATION_URL` to a reachable endpoint before
+sending messages; the Compose default uses host port `8080`.
 
 ### 4. Send a message
 
 ```bash
-curl -i -X POST http://localhost:8080/api/v1/messages \
+curl -i -X POST http://localhost:8082/api/v1/messages \
   -H 'Content-Type: application/json' \
   -d @producer/src/test/resources/request_payload.json
 ```
+
+The second producer is available at `http://localhost:8083/api/v1/messages`.
 
 A valid payload returns `200 OK` with the message echoed back. An invalid one returns:
 
@@ -144,8 +147,8 @@ A valid payload returns `200 OK` with the message echoed back. An invalid one re
 ```
 
 To see which consumer instance handled the message, use
-`docker compose logs -f consumerApp-A1 consumerApp-A2 consumerApp-A3`. Send the same `reservationId` twice to see the
-deduplication warning. The consumers POST each reservation to the configured downstream API. Set `DOWNSTREAM_URL` to
+`docker compose logs -f consumer-A1 consumer-A2 consumer-A3`. Send the same `reservationId` twice to see the
+deduplication warning. The consumers POST each reservation to the configured downstream API. Set `RESERVATION_URL` to
 an API reachable from the containers; requests that fail after retry are sent to `dlq-topic`.
 
 ### 5. Inspect the cluster
@@ -159,6 +162,46 @@ docker exec --workdir /opt/kafka/bin -it broker-1 sh
 # Read the dead-letter queue
 ./kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic dlq-topic --from-beginning
 ```
+
+### View Redis data
+
+The consumers keep one Redis key per processed reservation:
+
+| | |
+|---|---|
+| Key | the `reservationId`, e.g. `516843` |
+| Value | `duplicate reservation id` |
+| Type | string |
+| TTL | 24 hours (86400 s) from the first time the reservation was processed |
+
+Redis runs with `--appendonly yes` and stores its data in the `redis_data` volume (`/data`), so keys survive
+container restarts, crashes and recreation. `docker compose down -v` deletes them.
+
+Keys written before the value changed still hold `processed` until they expire. The new value appears only after the
+consumer image is rebuilt (`docker compose up -d --build consumer-A1 consumer-A2 consumer-A3`).
+
+Use `redis-cli` inside the Redis container (the container is `redis-db`, the Compose service is `redis-service`):
+
+```bash
+# Open an interactive shell
+docker exec -it redis-db redis-cli
+
+# Or run single commands from the host
+docker exec redis-db redis-cli DBSIZE          # number of stored reservation IDs
+docker exec redis-db redis-cli --scan          # list all keys (SCAN, safe on large data sets)
+docker exec redis-db redis-cli GET 516843      # value for one reservation
+docker exec redis-db redis-cli TTL 516843      # seconds until it expires (-2 = not stored)
+docker exec redis-db redis-cli EXISTS 516843   # 1 if the reservation was already processed
+```
+
+To make a reservation processable again (for example, to replay it from the DLQ), delete its key:
+
+```bash
+docker exec redis-db redis-cli DEL 516843
+```
+
+Port `6379` is also published on the host, so a desktop client such as RedisInsight or TablePlus can connect to
+`localhost:6379` with no password.
 
 ### 6. Stop
 
@@ -205,7 +248,7 @@ variable, which is how `docker-compose.yml` sets each consumer instance:
 | `SPRING_KAFKA_LISTENER_CONCURRENCY`       | `3`                                                                                  | Listener threads per instance                            |
 | `SPRING_KAFKA_TOPIC_NAME`                 | `test-topic`                                                                         | Topic the consumer listens to                            |
 | `SPRING_DATA_REDIS_HOST` / `_PORT`        | `localhost` / `6379`                                                                 | Deduplication store                                      |
-| `DOWNSTREAM_URL`                          | `http://localhost:8080/downstream/api/v1/message` locally; host port 8080 in Compose | Downstream API endpoint                                  |
+| `RESERVATION_URL`                         | `http://localhost:8080/api/reservation` locally; `http://host.docker.internal:8080/api/reservation` in Compose | Downstream API endpoint                                  |
 
 **Sizing rule:** instances × concurrency should be ≤ the partition count. With 3 × 3 = 9 threads on 9 partitions, each
 thread owns exactly one partition. Extra threads sit idle.
@@ -214,7 +257,7 @@ thread owns exactly one partition. Extra threads sit idle.
 
 - **Load balancing (same group ID):** add more `group-A` services. Kafka splits the partitions between them, and each
   message is processed once by the group.
-- **Broadcast (different group IDs):** uncomment `consumerApp-B*` / `consumerApp-C*` in `docker-compose.yml`. Each group
+- **Broadcast (different group IDs):** uncomment `consumer-B*` / `consumer-C*` in `docker-compose.yml`. Each group
   gets its own full copy of every message.
 
 ## Building and testing
@@ -236,7 +279,7 @@ cd consumer && ./build-docker-image.sh   # kafka-consumer:latest
 |-------------------------------------------------|---------------------------------------------------------------------------|
 | `producer/.../MessageControllerTest`            | Controller unit test with a mocked `MessageProducer`                      |
 | `producer/.../MessageControllerRestAssuredTest` | HTTP-level test against a **running** producer on port 8080 (needs Kafka) |
-| `consumer/.../MessageControllerWireMockTest`    | `DownstreamService` against a WireMock stub on port 8080                  |
+| `consumer/.../MessageControllerWireMockTest`    | `ReservationService` against a WireMock stub on port 8080                  |
 
 ## Single-broker sandbox
 

@@ -1,8 +1,8 @@
 #  run images already exist
-docker-compose up
+docker compose up
 # --build will force rebuild images
-docker-compose up --build
-docker-compose ps
+docker compose up --build
+docker compose ps
 
 curl localhost:19092/brokers
 curl localhost:19092/topics
@@ -20,13 +20,15 @@ docker exec --workdir /opt/kafka/bin -it broker-1 sh
 # Display all consumer groups and their offsets using container name of broker-1
 ./kafka-consumer-groups.sh --bootstrap-server broker-1:9092,broker-2:9092,broker-3:9092 --all-groups --all-topics --describe
 
-docker stop consumerApp-A1
-docker stop consumerApp-A2
-docker stop consumerApp-A3
-docker stop consumerApp-B1
-docker stop consumerApp-B2
-docker stop consumerApp-C1
-docker stop redis-service
+docker stop producer-1
+docker stop producer-2
+docker stop consumer-A1
+docker stop consumer-A2
+docker stop consumer-A3
+docker stop consumer-B1
+docker stop consumer-B2
+docker stop consumer-C1
+docker stop redis-db
 docker stop controller-1
 docker stop controller-2
 docker stop controller-3

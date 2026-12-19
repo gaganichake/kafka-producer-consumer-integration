@@ -14,7 +14,7 @@ services:
      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@controller-1:9093, 2@controller-2:9093, 3@controller-3:9093
      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'cat < /dev/tcp/localhost/9093 > /dev/null 2>&1'"]
+      test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9093'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -33,7 +33,7 @@ services:
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@controller-1:9093, 2@controller-2:9093, 3@controller-3:9093
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'cat < /dev/tcp/localhost/9093 > /dev/null 2>&1'"]
+      test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9093'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -52,7 +52,7 @@ services:
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@controller-1:9093, 2@controller-2:9093, 3@controller-3:9093
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'cat < /dev/tcp/localhost/9093 > /dev/null 2>&1'"]
+      test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9093'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -61,6 +61,7 @@ services:
   broker-1:
     image: 'apache/kafka:3.7.2'
     container_name: broker-1
+    restart: on-failure
     hostname: broker-1
     ports:
       - '19092:19092'
@@ -85,7 +86,7 @@ services:
         - controller-2
         - controller-3
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'cat < /dev/tcp/localhost/9092 > /dev/null 2>&1'"]
+      test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9092'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -94,6 +95,7 @@ services:
   broker-2:
     image: 'apache/kafka:3.7.2'
     container_name: broker-2
+    restart: on-failure
     hostname: broker-2
     ports:
       - '29092:29092'
@@ -118,7 +120,7 @@ services:
         - controller-2
         - controller-3
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'cat < /dev/tcp/localhost/9092 > /dev/null 2>&1'"]
+      test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9092'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -127,6 +129,7 @@ services:
   broker-3:
     image: 'apache/kafka:3.7.2'
     container_name: broker-3
+    restart: on-failure
     hostname: broker-3
     ports:
       - '39092:39092'
@@ -151,11 +154,49 @@ services:
         - controller-2
         - controller-3
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'cat < /dev/tcp/localhost/9092 > /dev/null 2>&1'"]
+      test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9092'"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 40s
+
+  producer-1:
+    image: kafka-producer:latest
+    container_name: producer-1
+    build:
+      context: ./producer
+      dockerfile: Dockerfile
+    ports:
+      - '8082:8080'
+    depends_on:
+      broker-1:
+        condition: service_healthy
+      broker-2:
+        condition: service_healthy
+      broker-3:
+        condition: service_healthy
+    restart: on-failure
+    environment:
+      SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
+
+  producer-2:
+    image: kafka-producer:latest
+    container_name: producer-2
+    build:
+      context: ./producer
+      dockerfile: Dockerfile
+    ports:
+      - '8083:8080'
+    depends_on:
+      broker-1:
+        condition: service_healthy
+      broker-2:
+        condition: service_healthy
+      broker-3:
+        condition: service_healthy
+    restart: on-failure
+    environment:
+      SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
 
   # Consumers within the exact same consumer group will NOT receive a copy of the same message.
   # Instead, it will be one copy of the message per consumer group.
@@ -175,9 +216,9 @@ services:
   # DIFFERENT Group IDs     |               | Every group maintains its own message offsets and gets a complete copy
   #                         |               | of every single message.
   # ---------------------------------------------------------------------------------------------------------------
-  consumerApp-A1:
+  consumer-A1:
     image: kafka-consumer:latest
-    container_name: consumerApp-A1
+    container_name: consumer-A1
     build:
       context: ./consumer
       dockerfile: Dockerfile
@@ -193,11 +234,11 @@ services:
       SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
       SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
       SPRING_DATA_REDIS_PORT: 6379
-      DOWNSTREAM_URL: ${DOWNSTREAM_URL:-http://host.docker.internal:8080/downstream/api/v1/message}
+      RESERVATION_URL: ${RESERVATION_URL:-http://host.docker.internal:8080/api/reservation}
 
-  consumerApp-A2:
+  consumer-A2:
     image: kafka-consumer:latest
-    container_name: consumerApp-A2
+    container_name: consumer-A2
     build:
       context: ./consumer
       dockerfile: Dockerfile
@@ -213,11 +254,11 @@ services:
       SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
       SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
       SPRING_DATA_REDIS_PORT: 6379
-      DOWNSTREAM_URL: ${DOWNSTREAM_URL:-http://host.docker.internal:8080/downstream/api/v1/message}
+      RESERVATION_URL: ${RESERVATION_URL:-http://host.docker.internal:8080/api/reservation}
 
-  consumerApp-A3:
+  consumer-A3:
     image: kafka-consumer:latest
-    container_name: consumerApp-A3
+    container_name: consumer-A3
     build:
       context: ./consumer
       dockerfile: Dockerfile
@@ -233,13 +274,13 @@ services:
       SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: broker-1:9092,broker-2:9092,broker-3:9092
       SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
       SPRING_DATA_REDIS_PORT: 6379
-      DOWNSTREAM_URL: ${DOWNSTREAM_URL:-http://host.docker.internal:8080/downstream/api/v1/message}
+      RESERVATION_URL: ${RESERVATION_URL:-http://host.docker.internal:8080/api/reservation}
 
 # Since all consumer groups will receive the same copy of all messages from Kafka, a new consumer group
 # must have different purpose, its own domain, business logic, application & data store.
-#  consumerApp-B1:
+#  consumer-B1:
 #    image: payment-consumer:latest
-#    container_name: consumerApp-B1
+#    container_name: consumer-B1
 #    build:
 #      context: ./consumer
 #      dockerfile: Dockerfile
@@ -255,9 +296,9 @@ services:
 #      SPRING_DATA_REDIS_HOST: redis-service # Use the service name 'redis-service' as the host, NOT 'localhost'
 #      SPRING_DATA_REDIS_PORT: 6379
 
-#  consumerApp-B2:
+#  consumer-B2:
 #    image: payment-consumer:latest
-#    container_name: consumerApp-B2
+#    container_name: consumer-B2
 #    build:
 #      context: ./consumer
 #      dockerfile: Dockerfile
@@ -276,9 +317,9 @@ services:
 
 # Since all consumer groups will receive the same copy of all messages from Kafka, a new consumer group
 # must have different purpose, its own domain, business logic, application & data store.
-#  consumerApp-C1:
+#  consumer-C1:
 #    image: dql-consumer:latest
-#    container_name: consumerApp-C1
+#    container_name: consumer-C1
 #    build:
 #      context: ./consumer
 #      dockerfile: Dockerfile
@@ -298,11 +339,12 @@ services:
   # The Redis container
   redis-service:
     image: redis:7-alpine
-    container_name: redis_container
+    container_name: redis-db
+    command: redis-server --appendonly yes # Log every write to /data/appendonlydir so dedup keys survive a crash
     ports:
-      - "6379:6379" # Optional: only include 'ports' if you need to access Redis from your desktop GUI (like TablePlus)
+      - "6379:6379" # Optional: only include 'ports' if you need to access Redis from your desktop GUI (like RedisInsight or TablePlus)
     volumes:
-      - redis_data:/var/lib/redis/data
+      - redis_data:/data # Redis writes its snapshots to /data
     restart: always
 
 volumes:
