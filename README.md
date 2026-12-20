@@ -85,7 +85,8 @@ A proof of concept that archives a copy of every reservation message to an H2 da
 ### Infrastructure (`docker-compose.yml`)
 
 - A Kafka 3.7.2 cluster in **KRaft mode** (no ZooKeeper): 3 controllers and 3 brokers, replication factor 3, 9
-  partitions by default.
+  partitions by default. Controllers and brokers keep their data in named volumes (`/var/lib/kafka/data`), so topics,
+  messages and consumer offsets survive `docker compose down`; `docker compose down -v` deletes them.
 - Redis 7 for the deduplication store.
 - Two producer containers, three consumer containers (`group-A`) and one archival container (`group-B`).
 
@@ -160,7 +161,8 @@ Set `REGISTRY` and `TAG` to use another registry or version, for example
 
 ### 2. Create the topics
 
-`test-topic` gets 9 partitions from the broker default. Create it, and the DLQ topic, before you send traffic:
+`test-topic` gets 9 partitions and replication factor 3 from the cluster defaults, which are set on both the controllers
+(they apply them in KRaft mode) and the brokers. Create it, and the DLQ topic, before you send traffic:
 
 ```bash
 docker exec --workdir /opt/kafka/bin -it broker-1 sh

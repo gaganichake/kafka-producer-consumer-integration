@@ -13,6 +13,11 @@ services:
      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@controller-1:9093, 2@controller-2:9093, 3@controller-3:9093
      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+     KAFKA_NUM_PARTITIONS: 9 # In KRaft, the controllers apply the defaults for new topics
+     KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+     KAFKA_LOG_DIRS: /var/lib/kafka/data # Metadata log, kept in the volume below
+    volumes:
+      - controller1-data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9093'"]
       interval: 10s
@@ -32,6 +37,11 @@ services:
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@controller-1:9093, 2@controller-2:9093, 3@controller-3:9093
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 9 # In KRaft, the controllers apply the defaults for new topics
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data # Metadata log, kept in the volume below
+    volumes:
+      - controller2-data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9093'"]
       interval: 10s
@@ -51,6 +61,11 @@ services:
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@controller-1:9093, 2@controller-2:9093, 3@controller-3:9093
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 9 # In KRaft, the controllers apply the defaults for new topics
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data # Metadata log, kept in the volume below
+    volumes:
+      - controller3-data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "bash -c ': < /dev/tcp/localhost/9093'"]
       interval: 10s
@@ -78,6 +93,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3 # Used when a client auto-creates a topic
+      KAFKA_LOG_DIRS: /var/lib/kafka/data # Write to the volume, not the image default /tmp/kafka-logs
       KAFKA_NUM_PARTITIONS: 9
     volumes:
       - broker1-data:/var/lib/kafka/data
@@ -112,6 +129,8 @@ services:
         KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
         KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
         KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+        KAFKA_DEFAULT_REPLICATION_FACTOR: 3 # Used when a client auto-creates a topic
+        KAFKA_LOG_DIRS: /var/lib/kafka/data # Write to the volume, not the image default /tmp/kafka-logs
         KAFKA_NUM_PARTITIONS: 9
     volumes:
       - broker2-data:/var/lib/kafka/data
@@ -146,6 +165,8 @@ services:
         KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
         KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
         KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+        KAFKA_DEFAULT_REPLICATION_FACTOR: 3 # Used when a client auto-creates a topic
+        KAFKA_LOG_DIRS: /var/lib/kafka/data # Write to the volume, not the image default /tmp/kafka-logs
         KAFKA_NUM_PARTITIONS: 9
     volumes:
       - broker3-data:/var/lib/kafka/data
@@ -318,6 +339,12 @@ services:
     restart: always
 
 volumes:
+  controller1-data:
+    driver: local
+  controller2-data:
+    driver: local
+  controller3-data:
+    driver: local
   broker1-data:
     driver: local
   broker2-data:
